@@ -29,6 +29,8 @@ For Xray, verify the archive and binaries against WireSock/InstallerReleases.jso
 Based on [RouteDesk](https://github.com/hosseinpv1379/RouteDesk/tree/fba5e5215278db625ea148ded283b3197d5282f9) under the MIT license. Third-party components retain their own licenses.
 
 ## اندروید ۱۱ و بالاتر • نسخهٔ آزمایشی ۲
+ 
+برای اتصال، یک کانفیگ فعال خودتان را وارد کنید، اتصال را بزنید و مجوز VPN اندروید را تأیید کنید. پس از برقراری تونل، «بررسی اینترنت» یک درخواست HTTPS به www.gstatic.com می‌فرستد. در WireGuard این تست نیازمند مسیر پیش‌فرض VPN برای خود SOPRWG است. زمان آخرین هندشیک نیز از آمار هسته نمایش داده می‌شود. در Xray پاسخ از پراکسی فعال بررسی می‌شود. این تست گواه عبور تک‌تک برنامه‌ها از VPN نیست.
 
 [دانلود APK](https://github.com/mhsnzar309-netizen/SOPRWG/raw/refs/heads/android-beta/SOPRWG-Android.apk) • [SHA-256](https://raw.githubusercontent.com/mhsnzar309-netizen/SOPRWG/android-beta/SHA256SUMS.txt)
 

@@ -23,6 +23,8 @@ public final class Main extends Activity {
     static final ExecutorService worker=Executors.newSingleThreadExecutor();
     static final ExecutorService monitor=Executors.newSingleThreadExecutor();
     static volatile boolean up,busy,checking,cancel,exclude;
+    static volatile long handshake,verifiedAt,verifyMs;
+    static volatile boolean verifying;
     static volatile long rx,tx,since,serial;
     static volatile String status="برای شروع یک پروفایل وارد کنید",live="—";
     static GoBackend backend;
@@ -44,7 +46,7 @@ public final class Main extends Activity {
             if(a.length()>20)a.remove(0);
             save();
         }catch(Exception ignored){}
-        serial++;rx=tx=0;live="—";since=SystemClock.elapsedRealtime();
+        serial++;handshake=verifiedAt=0;rx=tx=0;live="—";since=SystemClock.elapsedRealtime();
         up=on;status=on?"تونل فعال است":"اتصال قطع است";
     }
     static final Tunnel tunnel=new Tunnel(){
@@ -121,7 +123,8 @@ public final class Main extends Activity {
     }
     boolean light,probeRunning;
     final JSONObject tcp=new JSONObject();
-    Button probeButton;
+    Button probeButton,verify;
+    TextView proof;
     Trend chart;
     Button launch,backupButton,findButton,sessionsButton,watch,servers,tests,refresh,manual,subscription,log;
     TextView protocol,latency;
@@ -174,6 +177,11 @@ public final class Main extends Activity {
         totals.setTextDirection(View.TEXT_DIRECTION_LTR);
         totals.setBackground(panel(light?0xffffffff:0xff0f1126,0xff323354,16));
         chart=new Trend(this,accent);add(chart,54,4);
+        proof=label("",13,accent,58);
+        verify=button("بررسی اینترنت  •  HTTPS",v->new AlertDialog.Builder(this)
+            .setTitle("بررسی مسیر فعال")
+            .setMessage(xray()?"درخواست HTTPS از هستهٔ فعال Xray به www.gstatic.com فرستاده می‌شود.":"درخواست HTTPS فقط با شبکهٔ VPN به www.gstatic.com ارسال می‌شود. در حالت انتخابی، SOPRWG باید به تونل دسترسی داشته باشد.")
+            .setPositiveButton("بررسی",(d,i)->verifyNow()).setNegativeButton("لغو",null).show());
         probeButton=button("تست مقصد TCP از تونل",v->input("IP مقصد • پورت ۴۴۳","",this::probe));
         launch=button("اجرای بازی یا برنامه",v->games());
         latency=label("",13,0xffcccbef,32);
@@ -219,6 +227,13 @@ public final class Main extends Activity {
     void render(){
         if(!ready||isDestroyed())return;
         state.setText(status);
+        verify.setVisibility(up&&!busy?View.VISIBLE:View.GONE);
+        verify.setEnabled(!verifying);
+        proof.setVisibility(up?View.VISIBLE:View.GONE);
+        if(up){
+            String peer=xray()?"Xray":handshake==0?"منتظر پاسخ WireGuard":"آخرین هندشیک  "+Math.max(0,(System.currentTimeMillis()-handshake)/1000)+" ثانیه قبل";
+            proof.setText(peer+"\n"+(verifying?"در حال بررسی…":verifiedAt==0?"اینترنت هنوز تأیید نشده":"پاسخ HTTPS  •  "+verifyMs+" ms  •  "+((SystemClock.elapsedRealtime()-verifiedAt)/1000)+" ثانیه قبل"));
+        }
         probeButton.setVisibility(up&&!busy&&!xray()?View.VISIBLE:View.GONE);
         launch.setVisibility(up&&!busy?View.VISIBLE:View.GONE);
         chart.setVisibility(up?View.VISIBLE:View.GONE);
@@ -296,7 +311,7 @@ public final class Main extends Activity {
         for(ResolveInfo r:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){
             ApplicationInfo a=r.activityInfo.applicationInfo;
             boolean game=a.category==ApplicationInfo.CATEGORY_GAME||(a.flags&ApplicationInfo.FLAG_IS_GAME)!=0;
-            if((!games||game)&&!a.packageName.equals(getPackageName()))
+            if((!games||game)&&(!a.packageName.equals(getPackageName())||!xray()))
                 labels.put(a.packageName,(game?"🎮  ":"")+r.loadLabel(pm)+"\n"+a.packageName);
         }
         if(labels.isEmpty()){toast("موردی پیدا نشد، از فهرست کامل استفاده کنید");return;}
@@ -470,6 +485,28 @@ public final class Main extends Activity {
                 .setContentTitle("SOPRWG").setContentText("تأخیر بالا در سه تست متوالی").setAutoCancel(true).build());
         }else if(foreground!=null)foreground.toast("تأخیر بالا در سه تست متوالی");
     }
+    void verifyNow(){
+        if(!up||busy||verifying)return;
+        long session=serial;
+        boolean xr=xray();
+        verifying=true;verifiedAt=0;render();
+        monitor.execute(()->{
+            String msg;
+            try{
+                if(!up||session!=serial)return;
+                long ms=Verify.test(app,xr);
+                if(ms<0)throw new IOException();
+                if(up&&session==serial){
+                    verifyMs=ms;verifiedAt=SystemClock.elapsedRealtime();
+                }
+                msg="پاسخ HTTPS دریافت شد";
+            }catch(Verify.NoRoute e){msg="مسیر کامل VPN برای خود برنامه در دسترس نیست. از تست مقصد یا زمان هندشیک استفاده کنید.";}
+            catch(Exception e){msg="پاسخ معتبر دریافت نشد، سرور یا مقصد تست ممکن است در دسترس نباشد";}
+            finally{verifying=false;}
+            String result=msg;
+            ui.post(()->{if(session==serial&&up){status=result;render();}});
+        });
+    }
     void probe(String ip){
         if(!up||xray()||probeRunning)return;
         long session=serial;
@@ -593,6 +630,10 @@ public final class Main extends Activity {
                     if(XService.current!=null)XService.current.counters();
                     else if(backend!=null){
                         Statistics s=backend.getStatistics(tunnel);rx=s.totalRx();tx=s.totalTx();
+                        for(com.wireguard.crypto.Key k:s.peers()){
+                            Statistics.PeerStats peer=s.peer(k);
+                            if(peer!=null)handshake=Math.max(handshake,peer.latestHandshakeEpochMillis());
+                        }
                     }
                 }catch(Exception ignored){}finally{sampling=false;}
             });
