@@ -6,6 +6,7 @@ internal static class Labels
 {
     private static readonly Dictionary<string, (string En, string Fa)> Text = new()
     {
+        ["AutoPick"] = ("Test & select best", "تست و انتخاب خودکار"),
         ["OpenMenu"] = ("Menu", "منو"),
         ["CloseMenu"] = ("Close menu", "بستن منو"),
         ["SwitchTheme"] = ("Switch light or dark theme", "تغییر پوستهٔ روشن و تیره"),

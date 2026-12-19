@@ -31,6 +31,12 @@ internal sealed partial class MainWindow : Window
     private readonly Forms.NotifyIcon tray;
     private readonly System.Drawing.Icon trayIcon;
     private readonly DispatcherTimer timer;
+    private readonly Dictionary<Guid, Queue<double>> scores = new();
+    private TunnelLatency? lastReading;
+    private int slowSamples;
+    private DateTime nextNotice;
+    private bool probing;
+
     private readonly bool startInTray;
     private string page = "Home";
     private DeskTheme theme = null!;
@@ -86,6 +92,19 @@ internal sealed partial class MainWindow : Window
         timer.Tick += (_, _) =>
         {
             _ = vm.SampleTelemetry();
+            if (vm.Latency is not { } sample) slowSamples = 0;
+            else if (!ReferenceEquals(sample, lastReading))
+            {
+                lastReading = sample;
+                slowSamples = sample.Milliseconds >= 150 ? slowSamples + 1 : 0;
+                if (slowSamples >= 3 && DateTime.UtcNow >= nextNotice)
+                {
+                    nextNotice = DateTime.UtcNow.AddMinutes(5);
+                    tray.ShowBalloonTip(4500, "SOPRWG", vm.Persian ?
+                        "تأخیر تونل در سه سنجش اخیر حداقل ۱۵۰ میلی‌ثانیه بوده است." :
+                        "Tunnel latency reached 150 ms or higher for three samples.", Forms.ToolTipIcon.Warning);
+                }
+            }
             if (++ticks % 3 == 0)
             {
                 _ = vm.Poll();
@@ -536,7 +555,14 @@ internal sealed partial class MainWindow : Window
         quality.Children.Add(probeResult);
         var probeRows = new StackPanel();
         quality.Children.Add(probeRows);
-        quality.Children.Add(Row(MakeButton("TestAllServers", async () =>
+        async Task Rank(bool select)
+        {
+            if (probing) return;
+            probing = true;
+            try { await Measure(select); }
+            finally { probing = false; }
+        }
+        async Task Measure(bool select)
         {
             probeResult.Text = L("ProbeRunning");
             probeResult.Foreground = muted;
@@ -555,16 +581,30 @@ internal sealed partial class MainWindow : Window
                 var line = Text(string.Format(CultureInfo.CurrentCulture, "{0} · {1} · {2} · {3}% {4}",
                     measurement.ProfileName, average, jitterValue,
                     measurement.Summary.FailurePercent.ToString("0.#", CultureInfo.CurrentCulture), L("Lost")), 13, ink);
+                if (!scores.TryGetValue(measurement.ProfileId, out var history))
+                    scores[measurement.ProfileId] = history = new();
+                var summary = measurement.Summary;
+                history.Enqueue((summary.AverageMilliseconds ?? 1000) + (summary.JitterMilliseconds ?? 0)
+                    + 10 * summary.FailurePercent);
+                if (history.Count > 5) history.Dequeue();
+                line.Text += $"   ·   {history.Count}×  ≈ {history.Average():0.#}";
                 probeRows.Children.Add(line);
             }
             var best = measurements.Where(item => item.Summary.AverageMilliseconds is not null)
-                .OrderBy(item => item.Summary.FailurePercent).ThenBy(item => item.Summary.AverageMilliseconds).FirstOrDefault();
+                .OrderBy(item => scores[item.ProfileId].Average()).FirstOrDefault();
             probeResult.Text = best is null ? L("NoEndpointReplies") : string.Format(CultureInfo.CurrentCulture,
                 L("BestEndpoint"), best.ProfileName, Unit(best.Summary.AverageMilliseconds!.Value, "ms"),
                 best.Summary.JitterMilliseconds is double jitter ? Unit(jitter, "ms") : L("UnknownMetric"),
                 best.Summary.FailurePercent.ToString("0.#", CultureInfo.CurrentCulture));
             probeResult.Foreground = best is null ? muted : theme.Accent;
-        }, true)));
+            if (select && best != null && page == "Servers" && vm.Status.Offline && !vm.Busy &&
+                vm.Settings.Profiles.FirstOrDefault(p => p.Id == best.ProfileId) is { } winner)
+                await Act(() => vm.Select(winner));
+        }
+        quality.Children.Add(Row(MakeButton("TestAllServers", () => Rank(false), true),
+            MakeButton("AutoPick", () => Rank(true))));
+        Paragraph(quality, vm.Persian ? "امتیاز کمتر بهتر است • حداکثر ۵ تست اخیر این اجرا • انتخاب فقط در حالت قطع" :
+            "Lower score wins • last 5 tests this run • selection only while disconnected");
         card.Children.Add(new Expander
         {
             Header = L("EndpointQuality"), Content = quality, Foreground = ink, Margin = new Thickness(0, 12, 0, 0)
