@@ -1,0 +1,7 @@
+SOPRWG Android
+WireGuard Android tunnel 1.0.20250531 © 2017-2025 WireGuard LLC. AndroidX Collection © The Android Open Source Project. Apache License 2.0.
+AndroidLibXrayLite v26.12.11 is distributed unmodified under LGPL v3.
+Library source and build scripts https://github.com/2dust/AndroidLibXrayLite/tree/v26.12.11
+Xray-core Mozilla Public License 2.0 https://github.com/XTLS/Xray-core/tree/676eaf66f8f0
+Application source https://github.com/mhsnzar309-netizen/SOPRWG/tree/main/android
+To relink a modified library, replace app/libs/libv2ray.aar and run gradle assembleDebug.
