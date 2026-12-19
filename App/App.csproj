@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>SOPRWG</AssemblyName>
+    <Product>SOPRWG</Product>
+    <AssemblyTitle>SOPRWG</AssemblyTitle>
+    <RootNamespace>SOPRWG.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/SOPRWG.ico</ApplicationIcon>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../WireSock/WireSock.csproj" />
+    <PackageReference Include="Serilog" Version="4.3.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets/Fonts/*.ttf" />
+    <Resource Include="Assets/SOPRWG.ico;Assets/SOPRWG.png" />
+    <EmbeddedResource Include="../LICENSE" Link="Licenses/SOPRWG-LICENSE.txt" />
+    <EmbeddedResource Include="../ThirdPartyNotices/*.txt" Link="Licenses/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
