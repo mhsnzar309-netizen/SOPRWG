@@ -1,0 +1,33 @@
+name: Windows portable
+on:
+  workflow_dispatch:
+  push:
+    paths: ['App/**','Core/**','WireSock/**','.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project Tests -c Release
+      - run: dotnet publish App -c Release -r win-x64 --self-contained true -o product
+      - shell: pwsh
+        run: |
+          $x = (Get-Content WireSock/InstallerReleases.json -Raw | ConvertFrom-Json).xray
+          Invoke-WebRequest $x.url -OutFile core.zip
+          if ((Get-FileHash core.zip).Hash -ne $x.sha256) { throw 'Xray checksum mismatch' }
+          Expand-Archive core.zip core
+          mkdir product/xray
+          foreach ($n in 'xray.exe','wintun.dll','LICENSE','LICENSE-Wintun') { Copy-Item "core/$n" product/xray }
+          Copy-Item LICENSE product
+          Copy-Item ThirdPartyNotices product -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOPRWG-win-x64
+          path: product/
